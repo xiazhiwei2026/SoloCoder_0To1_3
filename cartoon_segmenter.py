@@ -227,7 +227,6 @@ class CartoonImageSegmenter:
 
     def perform_kmeans_segmentation(self):
         img = self.original_image.astype(np.float32)
-
         pixels = img.reshape((-1, 3))
 
         initial_centers = []
@@ -236,14 +235,7 @@ class CartoonImageSegmenter:
             initial_centers.append(img[y, x])
         initial_centers = np.array(initial_centers, dtype=np.float32)
 
-        criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 100, 0.2)
-
-        _, labels, centers = cv2.kmeans(
-            pixels, self.k_value, None, criteria, 10,
-            cv2.KMEANS_USE_INITIAL_LABELS,
-            bestLabels=None,
-            centers=initial_centers
-        )
+        labels, centers = self.kmeans_manual(pixels, self.k_value, initial_centers)
 
         labels = labels.flatten()
         colored_image = np.zeros_like(pixels)
@@ -256,6 +248,28 @@ class CartoonImageSegmenter:
         colored_image = colored_image.reshape(img.shape).astype(np.uint8)
 
         return colored_image
+
+    def kmeans_manual(self, data, k, initial_centers, max_iterations=100, tolerance=1e-4):
+        centers = initial_centers.copy()
+        n_samples = data.shape[0]
+        labels = np.zeros(n_samples, dtype=np.int32)
+
+        for iteration in range(max_iterations):
+            old_centers = centers.copy()
+
+            for i in range(n_samples):
+                distances = np.linalg.norm(data[i] - centers, axis=1)
+                labels[i] = np.argmin(distances)
+
+            for j in range(k):
+                cluster_points = data[labels == j]
+                if len(cluster_points) > 0:
+                    centers[j] = np.mean(cluster_points, axis=0)
+
+            if np.linalg.norm(centers - old_centers) < tolerance:
+                break
+
+        return labels, centers
 
     def reset(self):
         self.original_image = None
